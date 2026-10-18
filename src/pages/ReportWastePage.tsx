@@ -80,7 +80,7 @@ export const ReportWastePage: React.FC = () => {
       formData.append('file', targetFile)
 
       const response = await fetch(
-        'http://127.0.0.1:8000/api/v1/analyze-waste',
+        'https://ecolink-ai-backend.fastapicloud.dev/api/v1/analyze-waste',
         {
           method: 'POST',
           body: formData,
