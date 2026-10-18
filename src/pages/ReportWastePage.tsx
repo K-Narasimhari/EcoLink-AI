@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom'
 import { useIncidents } from '../context/IncidentContext'
 import { WasteCategory, IncidentPriority } from '../types/incident'
 import { DEMO_PRESET_PHOTOS } from '../data/seedIncidents'
-import { AiAnalysisPanel } from '../components/ai/AiAnalysisPanel'
+import {
+  AiAnalysisPanel,
+  WasteAnalysisResult,
+} from '../components/ai/AiAnalysisPanel'
 import { Button } from '../components/common/Button'
 import {
   UploadCloud,
@@ -13,6 +16,8 @@ import {
   Compass,
   ArrowRight,
   Info,
+  Sparkles,
+  Loader2,
 } from 'lucide-react'
 
 const CATEGORIES: WasteCategory[] = [
@@ -41,30 +46,222 @@ export const ReportWastePage: React.FC = () => {
     () => new Date().toISOString().slice(0, 16)
   )
   const [imageUrl, setImageUrl] = useState<string>(DEMO_PRESET_PHOTOS[0].url)
+  const [imageFile, setImageFile] = useState<File | null>(null)
 
   // Feedback State
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [successReportId, setSuccessReportId] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  // Backend image AI classification state
+  const [analysisStatus, setAnalysisStatus] = useState<
+    'idle' | 'loading' | 'success' | 'error'
+  >('idle')
+  const [analysisResult, setAnalysisResult] =
+    useState<WasteAnalysisResult | null>(null)
+  const [analysisError, setAnalysisError] = useState<string | null>(null)
+
+  // Send the selected image to the FastAPI backend for Gemini analysis
+  const analyzeUploadedImage = async (fileToAnalyze?: File) => {
+    const targetFile = fileToAnalyze || imageFile
+    if (!targetFile) {
+      setAnalysisStatus('error')
+      setAnalysisError(
+        'Please upload or select an image file (JPG, PNG, WebP) to analyze with Gemini AI.'
+      )
+      return
+    }
+
+    setAnalysisStatus('loading')
+    setAnalysisError(null)
+
+    try {
+      const formData = new FormData()
+      formData.append('file', targetFile)
+
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/v1/analyze-waste',
+        {
+          method: 'POST',
+          body: formData,
+        }
+      )
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        let errorMsg = result.detail || 'Image analysis failed.'
+        if (response.status === 429) {
+          errorMsg =
+            'Gemini API rate limit exceeded. Please wait a moment and try again.'
+        } else if (response.status === 413) {
+          errorMsg = 'Image file exceeds the 8 MB limit.'
+        } else if (response.status === 503) {
+          errorMsg =
+            result.detail || 'Gemini API is not configured on the backend.'
+        }
+        throw new Error(errorMsg)
+      }
+
+      const parsed: WasteAnalysisResult = {
+        category: result.category || result.analysis?.category || 'unknown',
+        item: result.item || result.analysis?.item || 'Unidentified item',
+        is_recyclable:
+          typeof result.is_recyclable === 'boolean'
+            ? result.is_recyclable
+            : (result.analysis?.is_recyclable ?? false),
+        is_compostable:
+          typeof result.is_compostable === 'boolean'
+            ? result.is_compostable
+            : (result.analysis?.is_compostable ?? false),
+        requires_special_disposal:
+          typeof result.requires_special_disposal === 'boolean'
+            ? result.requires_special_disposal
+            : (result.analysis?.requires_special_disposal ?? false),
+        suggested_disposal_method:
+          result.suggested_disposal_method ||
+          result.analysis?.suggested_disposal_method ||
+          'Dispose of according to local municipal guidelines.',
+        confidence:
+          typeof result.confidence === 'number'
+            ? result.confidence
+            : (result.analysis?.confidence ?? 0.9),
+      }
+
+      setAnalysisResult(parsed)
+      setAnalysisStatus('success')
+      setAnalysisError(null)
+
+      // Map detected category to form category dropdown
+      const catLower = parsed.category.toLowerCase()
+      if (catLower === 'plastic') {
+        setCategory('Plastic')
+      } else if (catLower === 'electronic') {
+        setCategory('E-Waste')
+      } else if (catLower === 'organic') {
+        setCategory('Organic Waste')
+      } else if (catLower === 'construction') {
+        setCategory('Construction Waste')
+      } else if (
+        catLower === 'mixed' ||
+        catLower === 'paper' ||
+        catLower === 'metal'
+      ) {
+        setCategory('Mixed Waste')
+      } else {
+        setCategory('Other')
+      }
+
+      // Auto-suggest title if not manually entered
+      if (
+        !title.trim() &&
+        parsed.item &&
+        parsed.item !== 'unknown' &&
+        parsed.item !== 'none'
+      ) {
+        const capitalizedItem =
+          parsed.item.charAt(0).toUpperCase() + parsed.item.slice(1)
+        setTitle(`${capitalizedItem} Observation`)
+      }
+
+      // Auto-suggest description if not manually entered
+      if (!description.trim() && parsed.item && parsed.item !== 'unknown') {
+        setDescription(
+          `Identified ${parsed.item}. Disposal recommendation: ${parsed.suggested_disposal_method}`
+        )
+      }
+
+      // Elevate priority if hazardous / special disposal
+      if (parsed.requires_special_disposal) {
+        setPriority((prev) => (prev === 'Critical' ? 'Critical' : 'High'))
+      }
+    } catch (error) {
+      setAnalysisStatus('error')
+      setAnalysisResult(null)
+      const errorMsg =
+        error instanceof Error
+          ? error.message
+          : 'Could not connect to the EcoLink AI backend. Please verify http://127.0.0.1:8000 is running.'
+      setAnalysisError(errorMsg)
+    }
+  }
+
   // Handle local file upload
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) {
-      if (file.size > 8 * 1024 * 1024) {
-        setErrors((prev) => ({ ...prev, image: 'File size must be under 8MB' }))
-        return
-      }
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setImageUrl(reader.result as string)
-        setErrors((prev) => {
-          const next = { ...prev }
-          delete next.image
-          return next
+
+    if (!file) return
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setErrors((prev) => ({
+        ...prev,
+        image: 'Please select a JPG, PNG, or WEBP image.',
+      }))
+      e.target.value = ''
+      return
+    }
+
+    if (file.size > 8 * 1024 * 1024) {
+      setErrors((prev) => ({
+        ...prev,
+        image: 'File size must be 8MB or smaller.',
+      }))
+      e.target.value = ''
+      return
+    }
+
+    setImageFile(file)
+    setAnalysisResult(null)
+    setAnalysisError(null)
+
+    const reader = new FileReader()
+
+    reader.onloadend = () => {
+      setImageUrl(reader.result as string)
+
+      setErrors((prev) => {
+        const next = { ...prev }
+        delete next.image
+        return next
+      })
+    }
+
+    reader.readAsDataURL(file)
+
+    // Automatically analyze with Gemini AI on image upload
+    analyzeUploadedImage(file)
+  }
+
+  // Handle preset simulated photo selection
+  const handleSelectPreset = async (preset: (typeof DEMO_PRESET_PHOTOS)[0]) => {
+    setImageUrl(preset.url)
+    setCategory(preset.category)
+    setAnalysisResult(null)
+    setAnalysisError(null)
+    setAnalysisStatus('idle')
+
+    setErrors((prev) => {
+      const next = { ...prev }
+      delete next.image
+      return next
+    })
+
+    if (!title) setTitle(`${preset.label} Observation`)
+
+    try {
+      const res = await fetch(preset.url)
+      if (res.ok) {
+        const blob = await res.blob()
+        const fileName = `${preset.label.toLowerCase().replace(/[^a-z0-9]/g, '_')}.jpg`
+        const file = new File([blob], fileName, {
+          type: blob.type || 'image/jpeg',
         })
+        setImageFile(file)
+      } else {
+        setImageFile(null)
       }
-      reader.readAsDataURL(file)
+    } catch {
+      setImageFile(null)
     }
   }
 
@@ -80,7 +277,10 @@ export const ReportWastePage: React.FC = () => {
           }
         },
         (err) => {
-          console.warn('Geolocation unavailable, setting simulated urban coordinate:', err)
+          console.warn(
+            'Geolocation unavailable, setting simulated urban coordinate:',
+            err
+          )
           // Default to simulated urban test grid coordinate
           setLatitude((37.77 + Math.random() * 0.02).toFixed(5))
           setLongitude((-122.42 + Math.random() * 0.02).toFixed(5))
@@ -168,7 +368,9 @@ export const ReportWastePage: React.FC = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
       console.error('Failed to submit report:', err)
-      setErrors({ form: 'An unexpected error occurred while saving the report.' })
+      setErrors({
+        form: 'An unexpected error occurred while saving the report.',
+      })
       setIsSubmitting(false)
     }
   }
@@ -180,6 +382,10 @@ export const ReportWastePage: React.FC = () => {
     setSuccessReportId(null)
     setErrors({})
     setImageUrl(DEMO_PRESET_PHOTOS[0].url)
+    setImageFile(null)
+    setAnalysisResult(null)
+    setAnalysisError(null)
+    setAnalysisStatus('idle')
   }
 
   return (
@@ -195,7 +401,8 @@ export const ReportWastePage: React.FC = () => {
           </span>
         </div>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Submit geotagged waste observations, debris photographs, and spatial coordinates for verification.
+          Submit geotagged waste observations, debris photographs, and spatial
+          coordinates for verification.
         </p>
       </div>
 
@@ -220,12 +427,20 @@ export const ReportWastePage: React.FC = () => {
 
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <Link to="/map">
-                  <Button variant="primary" size="sm" icon={<Compass className="w-3.5 h-3.5" />}>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={<Compass className="w-3.5 h-3.5" />}
+                  >
                     View on Hotspot Map
                   </Button>
                 </Link>
                 <Link to={`/incidents?id=${successReportId}`}>
-                  <Button variant="secondary" size="sm" icon={<ArrowRight className="w-3.5 h-3.5" />}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<ArrowRight className="w-3.5 h-3.5" />}
+                  >
                     Open in Incident Management
                   </Button>
                 </Link>
@@ -266,11 +481,7 @@ export const ReportWastePage: React.FC = () => {
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => {
-                        setImageUrl(preset.url)
-                        setCategory(preset.category)
-                        if (!title) setTitle(`${preset.label} Observation`)
-                      }}
+                      onClick={() => handleSelectPreset(preset)}
                       className={`text-[11px] px-2.5 py-1 rounded-md border transition cursor-pointer ${
                         imageUrl === preset.url
                           ? 'bg-emerald-50 border-emerald-400 text-emerald-900 font-bold'
@@ -294,13 +505,77 @@ export const ReportWastePage: React.FC = () => {
                 </span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={handleImageFileChange}
                   className="hidden"
                 />
               </label>
+
               {errors.image && (
                 <p className="text-[11px] text-rose-600 mt-1">{errors.image}</p>
+              )}
+
+              {/* Action Buttons for AI Analysis */}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => analyzeUploadedImage()}
+                  disabled={analysisStatus === 'loading' || !imageFile}
+                  isLoading={analysisStatus === 'loading'}
+                  icon={<Sparkles className="w-3.5 h-3.5 text-emerald-300" />}
+                >
+                  {analysisStatus === 'loading'
+                    ? 'Analyzing with Gemini AI...'
+                    : analysisResult
+                    ? 'Re-analyze Image'
+                    : 'Analyze Image with Gemini AI'}
+                </Button>
+                {imageFile && (
+                  <span className="text-[11px] text-slate-500 font-mono truncate max-w-[220px]">
+                    {imageFile.name} ({(imageFile.size / 1024).toFixed(0)} KB)
+                  </span>
+                )}
+              </div>
+
+              {/* Real-time Status / Feedback Banners */}
+              {analysisStatus === 'loading' && (
+                <div className="mt-2.5 p-3 rounded-lg bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-center gap-2.5 animate-pulse">
+                  <Loader2 className="w-4 h-4 text-sky-600 animate-spin shrink-0" />
+                  <span>Connecting to Gemini 3.8 Flash Vision model...</span>
+                </div>
+              )}
+
+              {analysisStatus === 'error' && analysisError && (
+                <div className="mt-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="font-semibold">Analysis Failed</p>
+                    <p className="mt-0.5 text-[11px] text-rose-700">
+                      {analysisError}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {analysisStatus === 'success' && analysisResult && (
+                <div className="mt-2.5 p-3 rounded-lg bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-emerald-900 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                      Identified:{' '}
+                      <span className="capitalize">{analysisResult.item}</span>
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-bold uppercase">
+                      {analysisResult.category} (
+                      {(analysisResult.confidence * 100).toFixed(0)}%)
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-emerald-800 leading-relaxed">
+                    {analysisResult.suggested_disposal_method}
+                  </p>
+                </div>
               )}
             </div>
 
@@ -346,7 +621,9 @@ export const ReportWastePage: React.FC = () => {
                 </label>
                 <select
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value as IncidentPriority)}
+                  onChange={(e) =>
+                    setPriority(e.target.value as IncidentPriority)
+                  }
                   className="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-white cursor-pointer"
                 >
                   {PRIORITIES.map((prio) => (
@@ -371,7 +648,9 @@ export const ReportWastePage: React.FC = () => {
                 className="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
               {errors.description && (
-                <p className="text-[11px] text-rose-600 mt-1">{errors.description}</p>
+                <p className="text-[11px] text-rose-600 mt-1">
+                  {errors.description}
+                </p>
               )}
             </div>
 
@@ -379,7 +658,8 @@ export const ReportWastePage: React.FC = () => {
             <div className="space-y-3 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-                  4. Location & Geographic Coordinates <span className="text-rose-500">*</span>
+                  4. Location & Geographic Coordinates{' '}
+                  <span className="text-rose-500">*</span>
                 </label>
                 <button
                   type="button"
@@ -400,7 +680,9 @@ export const ReportWastePage: React.FC = () => {
                   className="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
                 {errors.locationName && (
-                  <p className="text-[11px] text-rose-600 mt-1">{errors.locationName}</p>
+                  <p className="text-[11px] text-rose-600 mt-1">
+                    {errors.locationName}
+                  </p>
                 )}
               </div>
 
@@ -417,7 +699,9 @@ export const ReportWastePage: React.FC = () => {
                     className="w-full text-xs rounded-lg border border-slate-300 p-2 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                   {errors.latitude && (
-                    <p className="text-[11px] text-rose-600 mt-1">{errors.latitude}</p>
+                    <p className="text-[11px] text-rose-600 mt-1">
+                      {errors.latitude}
+                    </p>
                   )}
                 </div>
 
@@ -433,7 +717,9 @@ export const ReportWastePage: React.FC = () => {
                     className="w-full text-xs rounded-lg border border-slate-300 p-2 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                   {errors.longitude && (
-                    <p className="text-[11px] text-rose-600 mt-1">{errors.longitude}</p>
+                    <p className="text-[11px] text-rose-600 mt-1">
+                      {errors.longitude}
+                    </p>
                   )}
                 </div>
               </div>
@@ -451,14 +737,17 @@ export const ReportWastePage: React.FC = () => {
                 className="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
               />
               {errors.dateTime && (
-                <p className="text-[11px] text-rose-600 mt-1">{errors.dateTime}</p>
+                <p className="text-[11px] text-rose-600 mt-1">
+                  {errors.dateTime}
+                </p>
               )}
             </div>
 
             {/* Reporter metadata pill */}
             <div className="p-3 bg-slate-50 rounded-lg text-[11px] text-slate-600 flex items-center justify-between">
               <span>
-                Submitting as: <strong>{currentUser.name}</strong> ({currentUser.role})
+                Submitting as: <strong>{currentUser.name}</strong> (
+                {currentUser.role})
               </span>
               <span className="text-emerald-800 font-mono">Verified Session</span>
             </div>
@@ -486,6 +775,11 @@ export const ReportWastePage: React.FC = () => {
             imageUrl={imageUrl}
             reportedCategory={category}
             verificationStatus="Pending Review"
+            analysisResult={analysisResult}
+            isLoading={analysisStatus === 'loading'}
+            error={analysisError}
+            onAnalyze={() => analyzeUploadedImage()}
+            canAnalyze={!!imageFile}
           />
 
           {/* Quick Guidance Box */}
@@ -495,10 +789,22 @@ export const ReportWastePage: React.FC = () => {
               Reporting Guidelines & Quality Assurance
             </h5>
             <ul className="list-disc list-inside space-y-1 text-slate-500 text-[11px] leading-relaxed">
-              <li>Clear daylight photographs improve hotspot categorization accuracy.</li>
-              <li>Include visible landmarks to accelerate municipal inspector verification.</li>
-              <li>Hazardous materials (e-waste batteries, chemical cans) are routed to specialist HazMat units.</li>
-              <li>All submissions enter <em>Pending Review</em> and cannot be auto-verified without protocol checks.</li>
+              <li>
+                Clear daylight photographs improve hotspot categorization
+                accuracy.
+              </li>
+              <li>
+                Include visible landmarks to accelerate municipal inspector
+                verification.
+              </li>
+              <li>
+                Hazardous materials (e-waste batteries, chemical cans) are routed
+                to specialist HazMat units.
+              </li>
+              <li>
+                All submissions enter <em>Pending Review</em> and cannot be
+                auto-verified without protocol checks.
+              </li>
             </ul>
           </div>
         </div>
