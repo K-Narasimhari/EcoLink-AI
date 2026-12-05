@@ -1,277 +1,279 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
-import { WasteIncident, IncidentStatus, ActivityLogEntry, DemoUser, VerificationEvidence, CleanupEvidence } from '../types/incident'
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import {
+  AnalyticsSummary,
+  CleanupEvidence,
+  FollowUpRequest,
+  FollowUpRequestType,
+  FollowUpStatus,
+  FollowUpSummary,
+  HotspotCluster,
+  IncidentStatus,
+  VerificationEvidence,
+  WasteIncident,
+} from '../types/incident'
 import { SEED_INCIDENTS } from '../data/seedIncidents'
+import {
+  createFollowUpApi,
+  CreateIncidentPayload,
+  createIncidentApi,
+  fetchAnalyticsApi,
+  fetchFollowUpsApi,
+  fetchHotspotsApi,
+  fetchIncidentsApi,
+  submitCleanupEvidenceApi,
+  updateFollowUpApi,
+  updateIncidentStatusApi,
+  verifyIncidentApi,
+} from '../services/api'
+import { useAuth } from './AuthContext'
 
 interface IncidentContextType {
   incidents: WasteIncident[]
+  realIncidents: WasteIncident[]
+  hotspots: HotspotCluster[]
+  analytics: AnalyticsSummary | null
+  followUps: FollowUpRequest[]
+  followUpSummary: FollowUpSummary | null
+  hotspotRadiusMeters: number
+  setHotspotRadiusMeters: (radius: number) => void
+  showDemoData: boolean
+  setShowDemoData: (show: boolean) => void
+  backendConnected: boolean
+  backendError: string | null
+  isLoading: boolean
   activeIncident: WasteIncident | null
   setActiveIncident: (incident: WasteIncident | null) => void
-  currentUser: DemoUser
-  setCurrentUser: (user: DemoUser) => void
-  addIncident: (newIncidentData: Omit<WasteIncident, 'id' | 'reportedAt' | 'updatedAt' | 'activityLog' | 'isDemoData' | 'verificationStatus'>) => WasteIncident
-  updateIncidentStatus: (id: string, newStatus: IncidentStatus, notes?: string) => void
-  verifyIncident: (id: string, evidence: VerificationEvidence) => void
-  submitCleanupEvidence: (id: string, evidence: CleanupEvidence) => void
-  confirmCleanupResolution: (id: string, reviewerNotes: string) => void
-  resetToDemoData: () => void
+  refreshData: () => Promise<void>
+  addIncident: (payload: CreateIncidentPayload) => Promise<WasteIncident>
+  updateIncidentStatus: (id: string, newStatus: IncidentStatus, notes?: string) => Promise<void>
+  verifyIncident: (id: string, evidence: VerificationEvidence) => Promise<void>
+  submitCleanupEvidence: (
+    id: string,
+    evidence: CleanupEvidence,
+    resolve?: boolean,
+    reviewerComments?: string
+  ) => Promise<void>
+  createFollowUp: (payload: {
+    incidentId: string
+    requestType: FollowUpRequestType
+    reason: string
+    description?: string
+    evidencePath?: string
+  }) => Promise<FollowUpRequest>
+  updateFollowUp: (
+    requestId: string,
+    payload: {
+      status: FollowUpStatus
+      officerResponse?: string
+    }
+  ) => Promise<FollowUpRequest>
   getIncidentById: (id: string) => WasteIncident | undefined
 }
-
-const LOCAL_STORAGE_KEY = 'ecolink_incidents_demo_v1'
-
-export const DEMO_ROLES: DemoUser[] = [
-  {
-    name: 'Inspector Marcus Reed',
-    role: 'Municipal Officer',
-    department: 'Dept. of Environmental Protection',
-    jurisdiction: 'Metro Eco-District Operations',
-  },
-  {
-    name: 'Audit Officer Rachel Kim',
-    role: 'Cleanup Reviewer',
-    department: 'Waste Quality Assurance Board',
-    jurisdiction: 'Regional Oversight Office',
-  },
-  {
-    name: 'Jordan Vance',
-    role: 'Community Reporter',
-    department: 'Civic Environmental Council',
-    jurisdiction: 'Community Sector 3',
-  },
-]
 
 const IncidentContext = createContext<IncidentContextType | undefined>(undefined)
 
 export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [incidents, setIncidents] = useState<WasteIncident[]>(() => {
-    try {
-      const stored = localStorage.getItem(LOCAL_STORAGE_KEY)
-      if (stored) {
-        const parsed = JSON.parse(stored)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed
-        }
-      }
-    } catch (e) {
-      console.warn('Failed to parse cached incidents, using seed data:', e)
-    }
-    return SEED_INCIDENTS
-  })
-
-  const [currentUser, setCurrentUser] = useState<DemoUser>(DEMO_ROLES[0])
+  const { isAuthenticated, user } = useAuth()
+  const [realIncidents, setRealIncidents] = useState<WasteIncident[]>([])
+  const [hotspots, setHotspots] = useState<HotspotCluster[]>([])
+  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null)
+  const [followUps, setFollowUps] = useState<FollowUpRequest[]>([])
+  const [followUpSummary, setFollowUpSummary] = useState<FollowUpSummary | null>(null)
+  const [hotspotRadiusMeters, setHotspotRadiusMeters] = useState<number>(250)
+  const [showDemoData, setShowDemoData] = useState<boolean>(false)
+  const [backendConnected, setBackendConnected] = useState<boolean>(false)
+  const [backendError, setBackendError] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState<boolean>(false)
   const [activeIncident, setActiveIncident] = useState<WasteIncident | null>(null)
 
-  // Sync to local storage
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(incidents))
-    } catch (e) {
-      console.error('Failed to save to localStorage:', e)
+  const refreshData = useCallback(async () => {
+    if (!isAuthenticated) {
+      setRealIncidents([])
+      setHotspots([])
+      setAnalytics(null)
+      setFollowUps([])
+      setFollowUpSummary(null)
+      setBackendConnected(true)
+      setBackendError(null)
+      return
     }
-  }, [incidents])
+
+    setIsLoading(true)
+    try {
+      const [fetchedIncidents, analyticsPayload, followUpsPayload] = await Promise.all([
+        fetchIncidentsApi(false),
+        fetchAnalyticsApi(hotspotRadiusMeters),
+        fetchFollowUpsApi(),
+      ])
+      setRealIncidents(fetchedIncidents)
+      setAnalytics(analyticsPayload.analytics)
+      setHotspots(analyticsPayload.hotspots)
+      setFollowUps(followUpsPayload.followUps)
+      setFollowUpSummary(followUpsPayload.summary)
+      setBackendConnected(true)
+      setBackendError(null)
+    } catch (err) {
+      setBackendConnected(false)
+      setBackendError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to connect to EcoLink AI backend.'
+      )
+    } finally {
+      setIsLoading(false)
+    }
+  }, [hotspotRadiusMeters, isAuthenticated, user?.id])
+
+  useEffect(() => {
+    refreshData()
+  }, [refreshData])
+
+  const refreshHotspotsOnly = useCallback(
+    async (radius: number) => {
+      if (!isAuthenticated) return
+      try {
+        const hs = await fetchHotspotsApi(radius, 2)
+        setHotspots(hs)
+      } catch {
+        // Ignore if backend unavailable
+      }
+    },
+    [isAuthenticated]
+  )
+
+  const handleSetHotspotRadius = (radius: number) => {
+    setHotspotRadiusMeters(radius)
+    refreshHotspotsOnly(radius)
+  }
+
+  const incidents = showDemoData
+    ? [...realIncidents, ...SEED_INCIDENTS]
+    : realIncidents
 
   const getIncidentById = (id: string) => {
-    return incidents.find((inc) => inc.id === id)
+    return (
+      realIncidents.find((inc) => inc.id === id) ||
+      SEED_INCIDENTS.find((inc) => inc.id === id)
+    )
   }
 
-  const addIncident = (newIncidentData: Omit<WasteIncident, 'id' | 'reportedAt' | 'updatedAt' | 'activityLog' | 'isDemoData' | 'verificationStatus'>) => {
-    const now = new Date().toISOString()
-    const nextNum = incidents.length + 1
-    const generatedId = `ECO-2026-${String(nextNum).padStart(3, '0')}`
+  const addIncident = async (payload: CreateIncidentPayload): Promise<WasteIncident> => {
+    const created = await createIncidentApi(payload)
+    setRealIncidents((prev) => [created, ...prev])
+    await refreshData()
+    return created
+  }
 
-    const initialLog: ActivityLogEntry = {
-      id: `log-${Date.now()}`,
-      timestamp: now,
-      action: 'Incident Reported',
-      actor: currentUser.name,
-      role: currentUser.role,
-      notes: `Reported via EcoLink prototype web portal with initial triage metadata.`,
-      newStatus: 'Reported',
+  const syncUpdatedIncident = (updated: WasteIncident) => {
+    setRealIncidents((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item))
+    )
+    if (activeIncident?.id === updated.id) {
+      setActiveIncident(updated)
     }
+  }
 
-    const createdIncident: WasteIncident = {
-      ...newIncidentData,
-      id: generatedId,
-      status: 'Reported',
-      verificationStatus: 'Pending Review',
-      reportedAt: now,
-      updatedAt: now,
-      activityLog: [initialLog],
-      isDemoData: true,
+  const updateIncidentStatus = async (
+    id: string,
+    newStatus: IncidentStatus,
+    notes?: string
+  ) => {
+    const target = getIncidentById(id)
+    if (target?.isDemoData) {
+      throw new Error('Sample demo records are read-only. Submit a real report to test persisted workflows.')
     }
-
-    setIncidents((prev) => [createdIncident, ...prev])
-    return createdIncident
+    const updated = await updateIncidentStatusApi(id, {
+      status: newStatus,
+      notes: notes || `Status updated to ${newStatus}.`,
+    })
+    syncUpdatedIncident(updated)
+    await refreshData()
   }
 
-  const updateIncidentStatus = (id: string, newStatus: IncidentStatus, notes?: string) => {
-    const now = new Date().toISOString()
-    setIncidents((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item
-
-        const logEntry: ActivityLogEntry = {
-          id: `log-${Date.now()}`,
-          timestamp: now,
-          action: `Status Changed to ${newStatus}`,
-          actor: currentUser.name,
-          role: currentUser.role,
-          notes: notes || `Status updated during prototype simulation.`,
-          previousStatus: item.status,
-          newStatus: newStatus,
-        }
-
-        const updated: WasteIncident = {
-          ...item,
-          status: newStatus,
-          updatedAt: now,
-          activityLog: [logEntry, ...item.activityLog],
-        }
-
-        if (activeIncident?.id === id) {
-          setActiveIncident(updated)
-        }
-
-        return updated
-      })
-    )
+  const verifyIncident = async (id: string, evidence: VerificationEvidence) => {
+    const target = getIncidentById(id)
+    if (target?.isDemoData) {
+      throw new Error('Sample demo records are read-only.')
+    }
+    const updated = await verifyIncidentApi(id, {
+      checklist: evidence.checklist,
+      notes: evidence.notes,
+    })
+    syncUpdatedIncident(updated)
+    await refreshData()
   }
 
-  const verifyIncident = (id: string, evidence: VerificationEvidence) => {
-    const now = new Date().toISOString()
-    setIncidents((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item
-
-        const logEntry: ActivityLogEntry = {
-          id: `log-${Date.now()}`,
-          timestamp: now,
-          action: 'Incident Formally Verified',
-          actor: currentUser.name,
-          role: currentUser.role,
-          notes: evidence.notes || 'Field verification checklist completed and signed off.',
-          previousStatus: item.status,
-          newStatus: 'Verified',
-        }
-
-        const updated: WasteIncident = {
-          ...item,
-          status: 'Verified',
-          verificationStatus: 'Verified Legitimate',
-          verificationEvidence: {
-            ...evidence,
-            verifiedBy: currentUser.name,
-            verifiedAt: now,
-          },
-          updatedAt: now,
-          activityLog: [logEntry, ...item.activityLog],
-        }
-
-        if (activeIncident?.id === id) {
-          setActiveIncident(updated)
-        }
-
-        return updated
-      })
-    )
+  const submitCleanupEvidence = async (
+    id: string,
+    evidence: CleanupEvidence,
+    resolve = false,
+    reviewerComments?: string
+  ) => {
+    const target = getIncidentById(id)
+    if (target?.isDemoData) {
+      throw new Error('Sample demo records are read-only.')
+    }
+    const updated = await submitCleanupEvidenceApi(id, {
+      afterPhotoUrl: evidence.afterPhotoUrl,
+      contractorOrCrew: evidence.contractorOrCrew || 'Municipal Cleanup Crew',
+      disposalMethod: evidence.disposalMethod || 'Municipal Transfer Station',
+      completedAt: evidence.completedAt,
+      resolve,
+      reviewerComments,
+    })
+    syncUpdatedIncident(updated)
+    await refreshData()
   }
 
-  const submitCleanupEvidence = (id: string, evidence: CleanupEvidence) => {
-    const now = new Date().toISOString()
-    setIncidents((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item
-
-        const logEntry: ActivityLogEntry = {
-          id: `log-${Date.now()}`,
-          timestamp: now,
-          action: 'Cleanup Evidence Submitted',
-          actor: currentUser.name,
-          role: currentUser.role,
-          notes: `After-photograph and remediation details submitted by ${evidence.contractorOrCrew || currentUser.name}. Awaiting QA confirmation.`,
-          previousStatus: item.status,
-          newStatus: item.status,
-        }
-
-        const updated: WasteIncident = {
-          ...item,
-          afterImageUrl: evidence.afterPhotoUrl || item.afterImageUrl,
-          cleanupEvidence: {
-            ...item.cleanupEvidence,
-            ...evidence,
-          },
-          updatedAt: now,
-          activityLog: [logEntry, ...item.activityLog],
-        }
-
-        if (activeIncident?.id === id) {
-          setActiveIncident(updated)
-        }
-
-        return updated
-      })
-    )
+  const createFollowUp = async (payload: {
+    incidentId: string
+    requestType: FollowUpRequestType
+    reason: string
+    description?: string
+    evidencePath?: string
+  }): Promise<FollowUpRequest> => {
+    const created = await createFollowUpApi(payload)
+    await refreshData()
+    return created
   }
 
-  const confirmCleanupResolution = (id: string, reviewerNotes: string) => {
-    const now = new Date().toISOString()
-    setIncidents((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item
-
-        const logEntry: ActivityLogEntry = {
-          id: `log-${Date.now()}`,
-          timestamp: now,
-          action: 'Cleanup Resolution Verified & Closed',
-          actor: currentUser.name,
-          role: currentUser.role,
-          notes: reviewerNotes || 'Site photo cross-checked. Restoration verified.',
-          previousStatus: item.status,
-          newStatus: 'Resolved',
-        }
-
-        const updated: WasteIncident = {
-          ...item,
-          status: 'Resolved',
-          cleanupEvidence: {
-            ...item.cleanupEvidence,
-            verifiedByReviewer: true,
-            reviewerComments: reviewerNotes,
-            completedAt: now,
-          },
-          updatedAt: now,
-          activityLog: [logEntry, ...item.activityLog],
-        }
-
-        if (activeIncident?.id === id) {
-          setActiveIncident(updated)
-        }
-
-        return updated
-      })
-    )
-  }
-
-  const resetToDemoData = () => {
-    localStorage.removeItem(LOCAL_STORAGE_KEY)
-    setIncidents(SEED_INCIDENTS)
-    setActiveIncident(null)
+  const updateFollowUp = async (
+    requestId: string,
+    payload: {
+      status: FollowUpStatus
+      officerResponse?: string
+    }
+  ): Promise<FollowUpRequest> => {
+    const updated = await updateFollowUpApi(requestId, payload)
+    await refreshData()
+    return updated
   }
 
   return (
     <IncidentContext.Provider
       value={{
         incidents,
+        realIncidents,
+        hotspots,
+        analytics,
+        followUps,
+        followUpSummary,
+        hotspotRadiusMeters,
+        setHotspotRadiusMeters: handleSetHotspotRadius,
+        showDemoData,
+        setShowDemoData,
+        backendConnected,
+        backendError,
+        isLoading,
         activeIncident,
         setActiveIncident,
-        currentUser,
-        setCurrentUser,
+        refreshData,
         addIncident,
         updateIncidentStatus,
         verifyIncident,
         submitCleanupEvidence,
-        confirmCleanupResolution,
-        resetToDemoData,
+        createFollowUp,
+        updateFollowUp,
         getIncidentById,
       }}
     >

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecolink-ai-backend"
+version = "2.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]",
+    "python-dotenv",
+    "python-multipart",
+    "Pillow",
+    "google-genai",
+]
+
+[tool.setuptools]
+py-modules = ["main", "auth", "database", "hotspots", "bootstrap_admin"]
+packages = []
+
+[tool.fastapi]
+entrypoint = "main:app"

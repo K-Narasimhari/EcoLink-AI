@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useAuth } from '../context/AuthContext'
 import { useIncidents } from '../context/IncidentContext'
 import { WasteIncident, IncidentStatus } from '../types/incident'
 import { CategoryBadge, PriorityBadge, StatusBadge } from '../components/common/Badge'
@@ -6,6 +8,9 @@ import { Button } from '../components/common/Button'
 import { IncidentDetailModal } from '../components/incidents/IncidentDetailModal'
 import { CleanupEvidenceModal } from '../components/cleanup/CleanupEvidenceModal'
 import { VerificationChecklistModal } from '../components/cleanup/VerificationChecklistModal'
+import { FollowUpRequestsSection } from '../components/cleanup/FollowUpRequestsSection'
+import { ResidentCleanupTrackingSection } from '../components/cleanup/ResidentCleanupTrackingSection'
+import { resolveMediaUrl } from '../services/api'
 import {
   CheckCircle2,
   Clock,
@@ -28,10 +33,40 @@ const PIPELINE_COLUMNS: { status: IncidentStatus; label: string; icon: any; colo
 ]
 
 export const CleanupTrackingPage: React.FC = () => {
+  const { t } = useTranslation()
+  const { user } = useAuth()
   const { incidents } = useIncidents()
   const [selectedIncident, setSelectedIncident] = useState<WasteIncident | null>(null)
   const [evidenceIncident, setEvidenceIncident] = useState<WasteIncident | null>(null)
   const [verifyIncident, setVerifyIncident] = useState<WasteIncident | null>(null)
+
+  if (user?.role === 'resident') {
+    return (
+      <div className="space-y-6">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              {t('cleanup.residentTitle')}
+            </h1>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold uppercase tracking-wider border border-emerald-300">
+              {t('cleanup.residentBadge')}
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            {t('cleanup.residentSubtitle')}
+          </p>
+        </div>
+
+        <ResidentCleanupTrackingSection onSelectIncident={setSelectedIncident} />
+
+        <IncidentDetailModal
+          isOpen={!!selectedIncident}
+          onClose={() => setSelectedIncident(null)}
+          incident={selectedIncident}
+        />
+      </div>
+    )
+  }
 
   // Incidents with both before and after images
   const resolvedWithPhotos = incidents.filter(
@@ -44,14 +79,14 @@ export const CleanupTrackingPage: React.FC = () => {
       <div>
         <div className="flex items-center gap-2">
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            Cleanup Remediation Tracking
+            {t('cleanup.officerTitle')}
           </h1>
           <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold uppercase tracking-wider border border-emerald-300">
-            Lifecycle Pipeline
+            {t('cleanup.officerBadge')}
           </span>
         </div>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Monitor remediation pipeline stages, before/after evidence photos, and independent reviewer certifications.
+          {t('cleanup.officerSubtitle')}
         </p>
       </div>
 
@@ -60,10 +95,9 @@ export const CleanupTrackingPage: React.FC = () => {
         <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
         <div>
           <span className="font-semibold text-emerald-950">
-            Evidence Verification Governance:
+            {t('cleanup.governanceTitle')}
           </span>{' '}
-          In accordance with EcoLink AI standards, incidents are never marked as verified or resolved by a single automatic click.
-          Inspectors and reviewers must confirm site photographs, safe access, and waste diversion receipts.
+          {t('cleanup.governanceDesc')}
         </div>
       </div>
 
@@ -72,10 +106,10 @@ export const CleanupTrackingPage: React.FC = () => {
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
             <Layers className="w-4 h-4 text-emerald-800" />
-            <span>Remediation Stage Board</span>
+            <span>{t('cleanup.boardTitle')}</span>
           </h3>
           <span className="text-xs text-slate-500 font-mono">
-            {incidents.length} total active incidents
+            {t('cleanup.totalActive', { count: incidents.length })}
           </span>
         </div>
 
@@ -93,7 +127,7 @@ export const CleanupTrackingPage: React.FC = () => {
                 <div className={`p-3 rounded-t-xl border-b ${col.color} flex items-center justify-between`}>
                   <div className="flex items-center gap-1.5 font-bold text-xs">
                     <Icon className="w-4 h-4" />
-                    <span>{col.label}</span>
+                    <span>{t(`enums.statuses.${col.status}`, { defaultValue: col.label })}</span>
                   </div>
                   <span className="font-mono text-xs px-2 py-0.5 bg-white/80 rounded-full font-bold">
                     {columnIncidents.length}
@@ -104,7 +138,7 @@ export const CleanupTrackingPage: React.FC = () => {
                 <div className="p-2.5 flex-1 space-y-2.5 overflow-y-auto max-h-[580px] bg-slate-50/50">
                   {columnIncidents.length === 0 ? (
                     <div className="text-center py-8 text-slate-400 text-xs">
-                      No incidents in this stage
+                      {t('cleanup.emptyStage')}
                     </div>
                   ) : (
                     columnIncidents.map((incident) => (
@@ -114,10 +148,10 @@ export const CleanupTrackingPage: React.FC = () => {
                         className="p-3 bg-white rounded-lg border border-slate-200 hover:border-emerald-500 shadow-2xs hover:shadow-xs transition cursor-pointer text-xs space-y-2"
                       >
                         {/* Mini image */}
-                        {incident.imageUrl && (
+                        {resolveMediaUrl(incident.imageUrl) && (
                           <div className="h-24 w-full rounded-md overflow-hidden bg-slate-100 relative">
                             <img
-                              src={incident.imageUrl}
+                              src={resolveMediaUrl(incident.imageUrl)}
                               alt={incident.title}
                               className="w-full h-full object-cover"
                             />
@@ -149,29 +183,30 @@ export const CleanupTrackingPage: React.FC = () => {
                         <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
                           <CategoryBadge category={incident.category} />
 
-                          {incident.status === 'Reported' || incident.status === 'Under Verification' ? (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setVerifyIncident(incident)
-                              }}
-                              className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>Verify</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          ) : (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setEvidenceIncident(incident)
-                              }}
-                              className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 cursor-pointer"
-                            >
-                              <span>Evidence</span>
-                              <Camera className="w-3 h-3" />
-                            </button>
-                          )}
+                          {!incident.isDemoData &&
+                            (incident.status === 'Reported' || incident.status === 'Under Verification' ? (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setVerifyIncident(incident)
+                                }}
+                                className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 cursor-pointer"
+                              >
+                                <span>{t('cleanup.verify')}</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setEvidenceIncident(incident)
+                                }}
+                                className="text-[11px] font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 cursor-pointer"
+                              >
+                                <span>{t('cleanup.evidence')}</span>
+                                <Camera className="w-3 h-3" />
+                              </button>
+                            ))}
                         </div>
                       </div>
                     ))
@@ -189,14 +224,14 @@ export const CleanupTrackingPage: React.FC = () => {
           <div>
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
               <Camera className="w-4 h-4 text-emerald-800" />
-              <span>Before & After Remediation Visual Evidence</span>
+              <span>{t('cleanup.showcaseTitle')}</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Verified sites with completed cleanup actions and post-remediation photographic proof.
+              {t('cleanup.officerSubtitle')}
             </p>
           </div>
           <span className="text-xs font-mono text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-semibold">
-            {resolvedWithPhotos.length} Documented Sites
+            {t('cleanup.documentedSites', { count: resolvedWithPhotos.length })}
           </span>
         </div>
 
@@ -222,11 +257,11 @@ export const CleanupTrackingPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <div className="text-[10px] uppercase font-bold text-slate-500 mb-1">
-                    Before (Incident)
+                    {t('cleanup.beforeLabel')}
                   </div>
                   <div className="h-36 rounded-lg overflow-hidden bg-slate-200 border border-slate-200">
                     <img
-                      src={incident.imageUrl}
+                      src={resolveMediaUrl(incident.imageUrl)}
                       alt="Before cleanup"
                       className="w-full h-full object-cover"
                     />
@@ -235,18 +270,18 @@ export const CleanupTrackingPage: React.FC = () => {
 
                 <div>
                   <div className="text-[10px] uppercase font-bold text-emerald-700 mb-1">
-                    After (Cleaned Site)
+                    {t('cleanup.afterLabel')}
                   </div>
                   <div className="h-36 rounded-lg overflow-hidden bg-slate-200 border border-emerald-300">
-                    {incident.afterImageUrl ? (
+                    {resolveMediaUrl(incident.afterImageUrl) ? (
                       <img
-                        src={incident.afterImageUrl}
+                        src={resolveMediaUrl(incident.afterImageUrl)}
                         alt="After cleanup"
                         className="w-full h-full object-cover"
                       />
                     ) : (
                       <div className="h-full flex items-center justify-center text-xs text-slate-400 p-2 text-center">
-                        Cleanup underway
+                        {t('cleanup.underway')}
                       </div>
                     )}
                   </div>
@@ -277,13 +312,19 @@ export const CleanupTrackingPage: React.FC = () => {
                   onClick={() => setSelectedIncident(incident)}
                 >
                   <Eye className="w-3.5 h-3.5 mr-1" />
-                  View Audit Details
+                  {t('cleanup.viewAudit')}
                 </Button>
               </div>
             </div>
           ))}
         </div>
       </div>
+
+      {/* Resident Follow-up Requests */}
+      <FollowUpRequestsSection
+        mode="officer"
+        onInspectIncident={setSelectedIncident}
+      />
 
       {/* Incident Detail Modal */}
       <IncidentDetailModal

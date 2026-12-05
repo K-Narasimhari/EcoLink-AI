@@ -1,15 +1,18 @@
 import React, { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useAuth } from '../context/AuthContext'
 import { useIncidents } from '../context/IncidentContext'
 import { IncidentTable } from '../components/incidents/IncidentTable'
 import { IncidentDetailModal } from '../components/incidents/IncidentDetailModal'
 import { WasteIncident } from '../types/incident'
 import { ShieldCheck, Download, Plus } from 'lucide-react'
 import { Button } from '../components/common/Button'
-import { Link } from 'react-router-dom'
 
 export const IncidentManagementPage: React.FC = () => {
-  const { incidents, getIncidentById, currentUser } = useIncidents()
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const { incidents, getIncidentById } = useIncidents()
   const [searchParams, setSearchParams] = useSearchParams()
   const [modalIncidentId, setModalIncidentId] = useState<string | null>(null)
 
@@ -44,14 +47,14 @@ export const IncidentManagementPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-              Incident Management & Triage
+              {t('incidents.title')}
             </h1>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold uppercase tracking-wider border border-emerald-300">
-              Operational Register
+              {t('incidents.badge')}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Search, filter, inspect, and update the lifecycle statuses of waste incident reports.
+            {t('incidents.subtitle')}
           </p>
         </div>
 
@@ -62,12 +65,12 @@ export const IncidentManagementPage: React.FC = () => {
             onClick={handleExportData}
             icon={<Download className="w-3.5 h-3.5" />}
           >
-            Export JSON
+            {t('common.exportJson')}
           </Button>
 
           <Link to="/report">
             <Button variant="primary" size="sm" icon={<Plus className="w-3.5 h-3.5" />}>
-              New Report
+              {t('incidents.newReport')}
             </Button>
           </Link>
         </div>
@@ -78,11 +81,13 @@ export const IncidentManagementPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-700" />
           <span>
-            Authorized demo session active as: <strong>{currentUser.name}</strong> ({currentUser.role})
+            {t('incidents.signedInAs')} <strong>{user?.fullName}</strong> ({t(`enums.roles.${user?.role || 'resident'}`, { defaultValue: user?.role || 'resident' })})
           </span>
         </div>
         <span className="text-[11px] text-slate-500">
-          Status modifications write to local sandbox storage and append to audit log.
+          {user?.role === 'resident'
+            ? t('incidents.residentNotice')
+            : t('incidents.officerNotice')}
         </span>
       </div>
 

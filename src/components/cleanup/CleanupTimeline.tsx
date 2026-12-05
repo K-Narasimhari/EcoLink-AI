@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { IncidentStatus, ActivityLogEntry } from '../../types/incident'
 import { Check, Clock } from 'lucide-react'
 
@@ -19,6 +20,7 @@ export const CleanupTimeline: React.FC<CleanupTimelineProps> = ({
   currentStatus,
   activityLog = [],
 }) => {
+  const { t } = useTranslation()
   const currentIndex = PIPELINE_STEPS.findIndex((s) => s.status === currentStatus)
 
   return (
@@ -54,9 +56,11 @@ export const CleanupTimeline: React.FC<CleanupTimelineProps> = ({
                 >
                   {isCompleted && !isCurrent ? <Check className="w-3.5 h-3.5" /> : idx + 1}
                 </div>
-                <div className="text-xs font-bold text-slate-900">{step.label}</div>
+                <div className="text-xs font-bold text-slate-900">
+                  {t(`enums.statuses.${step.status}`, { defaultValue: step.label })}
+                </div>
                 <div className="text-[10px] text-slate-500 hidden sm:block mt-0.5">
-                  {step.desc}
+                  {t(`enums.residentTimeline.${step.status}`, { defaultValue: step.desc })}
                 </div>
               </div>
             )
@@ -83,7 +87,7 @@ export const CleanupTimeline: React.FC<CleanupTimelineProps> = ({
                     <span className="font-semibold text-slate-900">{log.action}</span>
                     {log.newStatus && (
                       <span className="text-[10px] px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded font-medium">
-                        {log.newStatus}
+                        {t(`enums.statuses.${log.newStatus}`, { defaultValue: log.newStatus })}
                       </span>
                     )}
                   </div>

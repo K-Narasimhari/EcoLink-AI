@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { WasteIncident, WasteCategory, IncidentStatus, IncidentPriority } from '../../types/incident'
 import { CategoryBadge, PriorityBadge, StatusBadge } from '../common/Badge'
 import { Search, Filter, ArrowUpDown, Eye, FileText } from 'lucide-react'
@@ -15,6 +16,7 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
   onSelectIncident,
   initialSelectedId,
 }) => {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<WasteCategory | 'All'>('All')
   const [statusFilter, setStatusFilter] = useState<IncidentStatus | 'All'>('All')
@@ -75,14 +77,14 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search incidents by ID, title, zone, or keyword..."
+              placeholder={t('incidents.searchPlaceholder')}
               className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
           </div>
 
           {/* Quick Stats Pill */}
           <div className="text-xs text-slate-500 font-mono flex items-center gap-2">
-            <span>Showing: <strong>{filteredIncidents.length}</strong> of <strong>{incidents.length}</strong> records</span>
+            <span>{t('incidents.showingRecords', { filtered: filteredIncidents.length, total: incidents.length })}</span>
           </div>
         </div>
 
@@ -90,7 +92,7 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
           <div className="flex items-center gap-1.5 text-slate-500 font-semibold mr-1">
             <Filter className="w-3.5 h-3.5 text-emerald-800" />
-            <span>Filter:</span>
+            <span>{t('map.filters')}</span>
           </div>
 
           <select
@@ -98,13 +100,13 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
             onChange={(e) => setCategoryFilter(e.target.value as any)}
             className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 cursor-pointer"
           >
-            <option value="All">All Categories</option>
-            <option value="Plastic">Plastic</option>
-            <option value="E-Waste">E-Waste</option>
-            <option value="Mixed Waste">Mixed Waste</option>
-            <option value="Organic Waste">Organic Waste</option>
-            <option value="Construction Waste">Construction Waste</option>
-            <option value="Other">Other</option>
+            <option value="All">{t('map.allCategories')}</option>
+            <option value="Plastic">{t('enums.categories.Plastic')}</option>
+            <option value="E-Waste">{t('enums.categories.E-Waste')}</option>
+            <option value="Mixed Waste">{t('enums.categories.Mixed Waste')}</option>
+            <option value="Organic Waste">{t('enums.categories.Organic Waste')}</option>
+            <option value="Construction Waste">{t('enums.categories.Construction Waste')}</option>
+            <option value="Other">{t('enums.categories.Other')}</option>
           </select>
 
           <select
@@ -112,12 +114,12 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
             onChange={(e) => setStatusFilter(e.target.value as any)}
             className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 cursor-pointer"
           >
-            <option value="All">All Statuses</option>
-            <option value="Reported">Reported</option>
-            <option value="Under Verification">Under Verification</option>
-            <option value="Verified">Verified</option>
-            <option value="Cleanup In Progress">Cleanup In Progress</option>
-            <option value="Resolved">Resolved</option>
+            <option value="All">{t('map.allStatuses')}</option>
+            <option value="Reported">{t('enums.statuses.Reported')}</option>
+            <option value="Under Verification">{t('enums.statuses.Under Verification')}</option>
+            <option value="Verified">{t('enums.statuses.Verified')}</option>
+            <option value="Cleanup In Progress">{t('enums.statuses.Cleanup In Progress')}</option>
+            <option value="Resolved">{t('enums.statuses.Resolved')}</option>
           </select>
 
           <select
@@ -125,11 +127,11 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
             onChange={(e) => setPriorityFilter(e.target.value as any)}
             className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 cursor-pointer"
           >
-            <option value="All">All Priorities</option>
-            <option value="Critical">Critical</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
+            <option value="All">{t('map.allPriorities')}</option>
+            <option value="Critical">{t('enums.priorities.Critical')}</option>
+            <option value="High">{t('enums.priorities.High')}</option>
+            <option value="Medium">{t('enums.priorities.Medium')}</option>
+            <option value="Low">{t('enums.priorities.Low')}</option>
           </select>
 
           {(search || categoryFilter !== 'All' || statusFilter !== 'All' || priorityFilter !== 'All') && (
@@ -142,7 +144,7 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
               }}
               className="text-emerald-700 hover:text-emerald-900 font-medium text-xs ml-2 cursor-pointer"
             >
-              Clear filters
+              {t('common.clearFilters')}
             </button>
           )}
         </div>
@@ -158,19 +160,19 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
                 className="py-3 px-4 cursor-pointer hover:bg-slate-100 transition"
               >
                 <div className="flex items-center gap-1">
-                  <span>Incident ID</span>
+                  <span>{t('incidents.colId', { defaultValue: 'Incident ID' })}</span>
                   <ArrowUpDown className="w-3 h-3" />
                 </div>
               </th>
-              <th className="py-3 px-4">Report Title</th>
-              <th className="py-3 px-4">Category</th>
-              <th className="py-3 px-4">Location</th>
+              <th className="py-3 px-4">{t('incidents.colTitle', { defaultValue: 'Report Title' })}</th>
+              <th className="py-3 px-4">{t('incidents.colCategory', { defaultValue: 'Category' })}</th>
+              <th className="py-3 px-4">{t('incidents.colLocation', { defaultValue: 'Location' })}</th>
               <th
                 onClick={() => toggleSort('reportedAt')}
                 className="py-3 px-4 cursor-pointer hover:bg-slate-100 transition"
               >
                 <div className="flex items-center gap-1">
-                  <span>Report Date</span>
+                  <span>{t('incidents.colDate', { defaultValue: 'Report Date' })}</span>
                   <ArrowUpDown className="w-3 h-3" />
                 </div>
               </th>
@@ -179,7 +181,7 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
                 className="py-3 px-4 cursor-pointer hover:bg-slate-100 transition"
               >
                 <div className="flex items-center gap-1">
-                  <span>Priority</span>
+                  <span>{t('incidents.colPriority', { defaultValue: 'Priority' })}</span>
                   <ArrowUpDown className="w-3 h-3" />
                 </div>
               </th>
@@ -188,12 +190,12 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
                 className="py-3 px-4 cursor-pointer hover:bg-slate-100 transition"
               >
                 <div className="flex items-center gap-1">
-                  <span>Status</span>
+                  <span>{t('incidents.colStatus', { defaultValue: 'Status' })}</span>
                   <ArrowUpDown className="w-3 h-3" />
                 </div>
               </th>
-              <th className="py-3 px-4">Verification</th>
-              <th className="py-3 px-4 text-right">Actions</th>
+              <th className="py-3 px-4">{t('incidents.colVerification', { defaultValue: 'Verification' })}</th>
+              <th className="py-3 px-4 text-right">{t('incidents.colActions', { defaultValue: 'Actions' })}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -202,8 +204,7 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
                 <td colSpan={9} className="py-12 text-center text-slate-400">
                   <div className="flex flex-col items-center justify-center space-y-2">
                     <FileText className="w-8 h-8 text-slate-300" />
-                    <p className="font-medium text-slate-600">No matching waste incidents found</p>
-                    <p className="text-xs text-slate-400">Try adjusting your keyword search or status filter.</p>
+                    <p className="font-medium text-slate-600">{t('incidents.noMatches')}</p>
                   </div>
                 </td>
               </tr>
@@ -277,7 +278,7 @@ export const IncidentTable: React.FC<IncidentTableProps> = ({
                         }}
                       >
                         <Eye className="w-3.5 h-3.5 mr-1" />
-                        Manage
+                        {t('map.manage')}
                       </Button>
                     </td>
                   </tr>

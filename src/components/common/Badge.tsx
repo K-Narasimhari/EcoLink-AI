@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { IncidentPriority, IncidentStatus, WasteCategory } from '../../types/incident'
 
 interface BadgeProps {
@@ -36,83 +37,90 @@ export const Badge: React.FC<BadgeProps> = ({
 }
 
 export const StatusBadge: React.FC<{ status: IncidentStatus }> = ({ status }) => {
+  const { t } = useTranslation()
+  const label = t(`enums.statuses.${status}`, { defaultValue: status })
+
   switch (status) {
     case 'Reported':
       return (
         <Badge variant="neutral">
           <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-          Reported
+          {label}
         </Badge>
       )
     case 'Under Verification':
       return (
         <Badge variant="warning">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-          Under Verification
+          {label}
         </Badge>
       )
     case 'Verified':
       return (
         <Badge variant="info">
           <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-          Verified
+          {label}
         </Badge>
       )
     case 'Cleanup In Progress':
       return (
         <Badge variant="warning">
           <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-          Cleanup In Progress
+          {label}
         </Badge>
       )
     case 'Resolved':
       return (
         <Badge variant="success">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-          Resolved
+          {label}
         </Badge>
       )
     default:
-      return <Badge variant="neutral">{status}</Badge>
+      return <Badge variant="neutral">{label}</Badge>
   }
 }
 
 export const PriorityBadge: React.FC<{ priority: IncidentPriority }> = ({ priority }) => {
+  const { t } = useTranslation()
+  const label = t(`enums.priorities.${priority}`, { defaultValue: priority })
+
   switch (priority) {
     case 'Critical':
       return (
         <Badge variant="danger">
           <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
-          Critical
+          {label}
         </Badge>
       )
     case 'High':
       return (
         <Badge variant="warning">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-          High
+          {label}
         </Badge>
       )
     case 'Medium':
       return (
         <Badge variant="info">
           <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-          Medium
+          {label}
         </Badge>
       )
     case 'Low':
       return (
         <Badge variant="neutral">
           <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-          Low
+          {label}
         </Badge>
       )
     default:
-      return <Badge variant="neutral">{priority}</Badge>
+      return <Badge variant="neutral">{label}</Badge>
   }
 }
 
 export const CategoryBadge: React.FC<{ category: WasteCategory }> = ({ category }) => {
+  const { t } = useTranslation()
   const colors: Record<WasteCategory, string> = {
     Plastic: 'bg-blue-50 text-blue-700 border-blue-200',
     'E-Waste': 'bg-purple-50 text-purple-700 border-purple-200',
@@ -124,7 +132,7 @@ export const CategoryBadge: React.FC<{ category: WasteCategory }> = ({ category 
 
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${colors[category] || 'bg-slate-50 text-slate-700 border-slate-200'}`}>
-      {category}
+      {t(`enums.categories.${category}`, { defaultValue: category })}
     </span>
   )
 }

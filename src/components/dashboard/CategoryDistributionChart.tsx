@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { WasteIncident, WasteCategory } from '../../types/incident'
 
@@ -16,6 +17,7 @@ const CATEGORY_COLORS: Record<WasteCategory, string> = {
 }
 
 export const CategoryDistributionChart: React.FC<CategoryDistributionChartProps> = ({ incidents }) => {
+  const { t } = useTranslation()
   // Aggregate incidents by category
   const categoryCounts: Record<string, number> = {}
 
@@ -34,49 +36,52 @@ export const CategoryDistributionChart: React.FC<CategoryDistributionChartProps>
       <div>
         <div className="flex items-center justify-between mb-1">
           <h4 className="font-bold text-sm text-slate-900">
-            Waste Categories Distribution
+            {t('dashboard.catChartTitle')}
           </h4>
-          <span className="text-[10px] font-mono bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded border border-emerald-200 font-semibold">
-            Demo Breakdown
-          </span>
         </div>
         <p className="text-xs text-slate-500 mb-4">
-          Proportion of waste types cataloged across municipal sectors.
+          {t('dashboard.catChartSub')}
         </p>
       </div>
 
-      <div className="h-56 w-full relative">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={data}
-              cx="50%"
-              cy="50%"
-              innerRadius={50}
-              outerRadius={80}
-              paddingAngle={3}
-              dataKey="value"
-            >
-              {data.map((entry) => (
-                <Cell
-                  key={`cell-${entry.name}`}
-                  fill={CATEGORY_COLORS[entry.name as WasteCategory] || '#94a3b8'}
-                />
-              ))}
-            </Pie>
-            <Tooltip
-              formatter={(value: any, name: any) => [`${value} incidents`, name]}
-              contentStyle={{
-                backgroundColor: '#0f172a',
-                borderColor: '#1e293b',
-                color: '#fff',
-                borderRadius: '8px',
-                fontSize: '12px',
-              }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
+      {data.length === 0 ? (
+        <div className="h-56 flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
+          {t('dashboard.catChartEmpty')}
+        </div>
+      ) : (
+        <div className="h-56 w-full relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={data}
+                cx="50%"
+                cy="50%"
+                innerRadius={50}
+                outerRadius={80}
+                paddingAngle={3}
+                dataKey="value"
+              >
+                {data.map((entry) => (
+                  <Cell
+                    key={`cell-${entry.name}`}
+                    fill={CATEGORY_COLORS[entry.name as WasteCategory] || '#94a3b8'}
+                  />
+                ))}
+              </Pie>
+              <Tooltip
+                formatter={(value: any, name: any) => [`${value} incidents`, name]}
+                contentStyle={{
+                  backgroundColor: '#0f172a',
+                  borderColor: '#1e293b',
+                  color: '#fff',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                }}
+              />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+      )}
 
       {/* Legend Grid */}
       <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 text-xs">
@@ -87,7 +92,9 @@ export const CategoryDistributionChart: React.FC<CategoryDistributionChartProps>
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: CATEGORY_COLORS[item.name as WasteCategory] || '#94a3b8' }}
               />
-              <span className="truncate">{item.name}</span>
+              <span className="truncate">
+                {t(`enums.categories.${item.name}`, { defaultValue: item.name })}
+              </span>
             </div>
             <span className="font-mono font-semibold text-slate-800 ml-2">
               {item.value} ({item.percentage}%)

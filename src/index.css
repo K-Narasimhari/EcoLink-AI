@@ -11,6 +11,10 @@
     --accent-mint-light: #ecfdf5;
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     background-color: #f8fafc;
     color: #0f172a;

@@ -1,0 +1,14 @@
+[project]
+name = "ecolink-ai-backend"
+version = "2.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]",
+    "python-dotenv",
+    "python-multipart",
+    "Pillow",
+    "google-genai",
+]
+
+[tool.fastapi]
+entrypoint = "backend.main:app"

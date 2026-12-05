@@ -1,7 +1,9 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { WasteIncident } from '../../types/incident'
 import { CategoryBadge, PriorityBadge, StatusBadge } from '../common/Badge'
 import { Link } from 'react-router-dom'
+import { resolveMediaUrl } from '../../services/api'
 import { ArrowRight, MapPin, Calendar } from 'lucide-react'
 
 interface RecentReportsListProps {
@@ -13,6 +15,7 @@ export const RecentReportsList: React.FC<RecentReportsListProps> = ({
   incidents,
   onSelectIncident,
 }) => {
+  const { t } = useTranslation()
   const recent = incidents.slice(0, 5)
 
   return (
@@ -20,13 +23,13 @@ export const RecentReportsList: React.FC<RecentReportsListProps> = ({
       <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h4 className="font-bold text-sm text-slate-900">Recent Incident Reports</h4>
+            <h4 className="font-bold text-sm text-slate-900">{t('dashboard.recentTitle')}</h4>
             <span className="text-[10px] font-mono bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded border border-emerald-200 font-semibold">
-              Live Feed
+              {t('dashboard.liveFeed')}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Latest incoming waste submissions across community and municipal channels.
+            {t('dashboard.recentSub')}
           </p>
         </div>
 
@@ -34,7 +37,7 @@ export const RecentReportsList: React.FC<RecentReportsListProps> = ({
           to="/incidents"
           className="text-xs font-semibold text-[#1b4332] hover:text-[#2d6a4f] flex items-center gap-1 shrink-0"
         >
-          <span>View All ({incidents.length})</span>
+          <span>{t('dashboard.viewAll', { count: incidents.length })}</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>
@@ -47,10 +50,10 @@ export const RecentReportsList: React.FC<RecentReportsListProps> = ({
             className="p-4 hover:bg-slate-50 transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
           >
             <div className="flex items-start gap-3">
-              {incident.imageUrl ? (
+              {resolveMediaUrl(incident.imageUrl) ? (
                 <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0 bg-slate-100 border border-slate-200">
                   <img
-                    src={incident.imageUrl}
+                    src={resolveMediaUrl(incident.imageUrl)}
                     alt={incident.title}
                     className="w-full h-full object-cover"
                   />
@@ -88,7 +91,7 @@ export const RecentReportsList: React.FC<RecentReportsListProps> = ({
             <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1 shrink-0">
               <StatusBadge status={incident.status} />
               <span className="text-[10px] text-slate-400">
-                Reporter: {incident.reporterName.split(' ')[0]}
+                {t('dashboard.reporter')}: {incident.reporterName.split(' ')[0]}
               </span>
             </div>
           </div>

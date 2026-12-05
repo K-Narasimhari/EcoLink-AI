@@ -1,35 +1,72 @@
 import React, { useState } from 'react'
-import { useIncidents, DEMO_ROLES } from '../context/IncidentContext'
+import { useTranslation } from 'react-i18next'
+import { useAuth } from '../context/AuthContext'
+import { useIncidents } from '../context/IncidentContext'
+import { API_BASE_URL } from '../services/api'
 import { Button } from '../components/common/Button'
 import {
   User,
-  ShieldAlert,
   Database,
   Cpu,
-  RotateCcw,
   Download,
   CheckCircle2,
   Code2,
+  KeyRound,
+  AlertCircle,
 } from 'lucide-react'
 
-export const SettingsPage: React.FC = () => {
-  const { currentUser, setCurrentUser, resetToDemoData, incidents } = useIncidents()
-  const [savedNotice, setSavedNotice] = useState(false)
+const ROLE_LABELS: Record<string, string> = {
+  admin: 'Admin',
+  officer: 'Municipal Officer',
+  resident: 'Resident',
+}
 
-  const handleRoleChange = (roleName: string) => {
-    const selected = DEMO_ROLES.find((r) => r.name === roleName)
-    if (selected) {
-      setCurrentUser(selected)
-      setSavedNotice(true)
-      setTimeout(() => setSavedNotice(false), 3000)
+export const SettingsPage: React.FC = () => {
+  const { t } = useTranslation()
+  const { user, changePassword } = useAuth()
+  const { incidents, realIncidents, showDemoData, setShowDemoData, backendConnected } =
+    useIncidents()
+
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwSaving, setPwSaving] = useState(false)
+  const [pwError, setPwError] = useState<string | null>(null)
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null)
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPwError(null)
+    setPwSuccess(null)
+
+    if (newPassword !== confirmPassword) {
+      setPwError(t('auth.register.errMismatch'))
+      return
+    }
+    setPwSaving(true)
+    try {
+      await changePassword(currentPassword, newPassword)
+      setPwSuccess(t('settings.pwUpdated'))
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Failed to update password.')
+    } finally {
+      setPwSaving(false)
     }
   }
 
   const handleExportData = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(incidents, null, 2))
+    const dataStr =
+      'data:text/json;charset=utf-8,' +
+      encodeURIComponent(JSON.stringify(incidents, null, 2))
     const downloadAnchor = document.createElement('a')
     downloadAnchor.setAttribute('href', dataStr)
-    downloadAnchor.setAttribute('download', `ecolink_incidents_demo_export_${new Date().toISOString().slice(0, 10)}.json`)
+    downloadAnchor.setAttribute(
+      'download',
+      `ecolink_incidents_export_${new Date().toISOString().slice(0, 10)}.json`
+    )
     document.body.appendChild(downloadAnchor)
     downloadAnchor.click()
     downloadAnchor.remove()
@@ -37,173 +74,190 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      {/* Page Header */}
       <div>
         <div className="flex items-center gap-2">
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            Platform Settings & Prototype Specifications
+            {t('settings.title')}
           </h1>
           <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold uppercase tracking-wider border border-emerald-300">
-            Configuration
+            {t('settings.badge')}
           </span>
         </div>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Simulated user personas, prototype architecture boundaries, and local data store management.
+          {t('settings.subtitle')}
         </p>
       </div>
 
-      {savedNotice && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-xs text-emerald-800 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-          <span>Active demo persona switched successfully.</span>
+      {user?.mustChangePassword && (
+        <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">{t('settings.tempWarningTitle')}</p>
+            <p className="mt-0.5">
+              {t('settings.tempWarningDesc')}
+            </p>
+          </div>
         </div>
       )}
 
-      {/* 1. Basic Profile & Role Switcher */}
+      {/* 1. Authenticated Account Profile */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
           <div className="p-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
             <User className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-slate-900">Demo User Persona</h3>
+            <h3 className="font-bold text-sm text-slate-900">{t('settings.profileTitle')}</h3>
             <p className="text-xs text-slate-500">
-              Switch roles to evaluate verification, reporting, and review privileges.
+              {t('settings.profileSub')}
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {DEMO_ROLES.map((role) => {
-            const isSelected = currentUser.name === role.name
-            return (
-              <div
-                key={role.name}
-                onClick={() => handleRoleChange(role.name)}
-                className={`p-4 rounded-xl border transition cursor-pointer text-xs space-y-1 ${
-                  isSelected
-                    ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/30'
-                    : 'border-slate-200 hover:border-slate-300 bg-slate-50/50'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">{role.role}</span>
-                  {isSelected && (
-                    <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                  )}
-                </div>
-                <div className="font-medium text-slate-700">{role.name}</div>
-                <div className="text-[11px] text-slate-500">{role.department}</div>
-                <div className="text-[10px] text-slate-400 font-mono pt-1">
-                  {role.jurisdiction}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-
-        <div className="p-3 bg-slate-50 rounded-lg text-xs text-slate-600 flex items-center justify-between">
-          <span>Active jurisdiction: <strong>{currentUser.jurisdiction}</strong></span>
-          <span className="text-[11px] font-mono text-emerald-800 bg-emerald-100/60 px-2 py-0.5 rounded">
-            Simulated Auth Session
-          </span>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <div className="text-[10px] uppercase font-semibold text-slate-500">{t('admin.colName')}</div>
+            <div className="font-bold text-slate-900 mt-1">{user?.fullName}</div>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <div className="text-[10px] uppercase font-semibold text-slate-500">{t('admin.colEmail')}</div>
+            <div className="font-mono text-slate-800 mt-1">{user?.email}</div>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <div className="text-[10px] uppercase font-semibold text-slate-500">{t('admin.colRole')}</div>
+            <div className="font-bold text-[#176B3A] mt-1">
+              {user ? t(`enums.roles.${user.role}`, { defaultValue: ROLE_LABELS[user.role] || user.role }) : '--'}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* 2. Prototype Architecture & Limitations Notice */}
+      {/* 2. Change Password */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-          <div className="p-2 rounded-lg bg-slate-100 text-slate-800 border border-slate-200">
-            <ShieldAlert className="w-4 h-4 text-emerald-800" />
+          <div className="p-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <KeyRound className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-slate-900">Prototype Information & Disclaimers</h3>
+            <h3 className="font-bold text-sm text-slate-900">{t('settings.changePwTitle')}</h3>
             <p className="text-xs text-slate-500">
-              Technical implementation boundaries and security declarations.
+              {t('settings.changePwSub')}
             </p>
           </div>
         </div>
 
-        <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
-          <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
-            <h5 className="font-bold text-amber-950 mb-1">
-              No Production Security or Authentication Claimed
-            </h5>
-            <p className="text-[11px] leading-relaxed">
-              This application is a <strong>front-end prototype</strong> for stakeholder concept validation.
-              Authentication and role sessions are simulated locally for UX evaluation.
-              Do not enter sensitive credentials, medical information, or private personal keys.
-            </p>
+        {pwError && (
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{pwError}</span>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-              <span className="font-semibold text-slate-800 flex items-center gap-1.5">
-                <Code2 className="w-3.5 h-3.5 text-emerald-800" />
-                Frontend Stack
-              </span>
-              <p className="text-[11px] text-slate-500">
-                React 19, TypeScript, Vite, Tailwind CSS, Leaflet GIS, OpenStreetMap, Recharts, Lucide Icons.
-              </p>
-            </div>
-
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-              <span className="font-semibold text-slate-800 flex items-center gap-1.5">
-                <Cpu className="w-3.5 h-3.5 text-emerald-800" />
-                AI Inference Decoupling
-              </span>
-              <p className="text-[11px] text-slate-500">
-                AI analysis panel is architected and ready for PyTorch / ONNX / YOLO REST endpoint integration. No fake scores are generated.
-              </p>
-            </div>
+        )}
+        {pwSuccess && (
+          <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-xs text-emerald-900 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span>{pwSuccess}</span>
           </div>
-        </div>
+        )}
+
+        <form onSubmit={handlePasswordSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input
+            type="password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder={t('settings.currentPw')}
+            className="text-xs rounded-lg border border-slate-300 p-2.5 focus:outline-none focus:ring-2 focus:ring-[#176B3A]"
+          />
+          <input
+            type="password"
+            required
+            minLength={8}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder={t('settings.newPw')}
+            className="text-xs rounded-lg border border-slate-300 p-2.5 focus:outline-none focus:ring-2 focus:ring-[#176B3A]"
+          />
+          <input
+            type="password"
+            required
+            minLength={8}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder={t('settings.confirmPw')}
+            className="text-xs rounded-lg border border-slate-300 p-2.5 focus:outline-none focus:ring-2 focus:ring-[#176B3A]"
+          />
+          <div className="sm:col-span-3 flex justify-end">
+            <Button type="submit" variant="primary" size="sm" isLoading={pwSaving}>
+              {t('settings.updatePw')}
+            </Button>
+          </div>
+        </form>
       </div>
 
-      {/* 3. Local Sandbox Storage Management */}
+      {/* 3. Architecture & Data */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
           <div className="p-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
             <Database className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-slate-900">Data Management</h3>
+            <h3 className="font-bold text-sm text-slate-900">{t('settings.backendTitle')}</h3>
             <p className="text-xs text-slate-500">
-              Incidents are persisted in browser localStorage with seed data fallback.
+              Real reports persist in backend SQLite ({backendConnected ? 'Connected' : 'Offline'}) at{' '}
+              <span className="font-mono">{API_BASE_URL || 'unconfigured'}</span>.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
-          <div>
-            <div className="font-semibold text-slate-800">
-              Active Storage: {incidents.length} Waste Incidents
-            </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Reset to default seed dataset or export a portable JSON file.
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1 text-xs">
+            <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+              <Code2 className="w-3.5 h-3.5 text-emerald-800" />
+              Frontend Stack
+            </span>
+            <p className="text-[11px] text-slate-500">
+              React 19, TypeScript, Vite, Tailwind CSS, Leaflet GIS, OpenStreetMap, Recharts.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1 text-xs">
+            <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+              <Cpu className="w-3.5 h-3.5 text-emerald-800" />
+              Google Gemini AI Integration
+            </span>
+            <p className="text-[11px] text-slate-500">
+              Waste image analysis runs exclusively on the FastAPI backend via Google Gemini Vision.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs pt-2 border-t border-slate-100">
+          <div>
+            <div className="font-semibold text-slate-800">
+              Persisted Reports: {realIncidents.length} | Visible Total: {incidents.length}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Toggle sample demo records or export visible incidents as JSON.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-xs bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showDemoData}
+                onChange={(e) => setShowDemoData(e.target.checked)}
+                className="rounded text-emerald-700"
+              />
+              <span className="text-slate-700 font-medium">{t('settings.showDemo')}</span>
+            </label>
             <Button
               variant="outline"
               size="sm"
               onClick={handleExportData}
               icon={<Download className="w-3.5 h-3.5" />}
             >
-              Export JSON
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                if (window.confirm('Reset all demo data back to default simulated incidents?')) {
-                  resetToDemoData()
-                }
-              }}
-              icon={<RotateCcw className="w-3.5 h-3.5" />}
-            >
-              Reset to Demo Seed
+              {t('common.exportJson')}
             </Button>
           </div>
         </div>

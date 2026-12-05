@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { WasteIncident } from '../../types/incident'
 import { PriorityBadge, CategoryBadge, StatusBadge } from '../common/Badge'
 import { AlertTriangle, MapPin, ArrowRight } from 'lucide-react'
@@ -13,6 +14,7 @@ export const PriorityHotspotsList: React.FC<PriorityHotspotsListProps> = ({
   incidents,
   onSelectIncident,
 }) => {
+  const { t } = useTranslation()
   // Sort high and critical priority first, active only
   const priorityIncidents = incidents
     .filter((i) => i.status !== 'Resolved' && (i.priority === 'Critical' || i.priority === 'High'))
@@ -23,13 +25,13 @@ export const PriorityHotspotsList: React.FC<PriorityHotspotsListProps> = ({
       <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h4 className="font-bold text-sm text-slate-900">Priority Waste Hotspots</h4>
+            <h4 className="font-bold text-sm text-slate-900">{t('dashboard.priorityTitle')}</h4>
             <span className="p-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
               <AlertTriangle className="w-3.5 h-3.5" />
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Active high-urgency accumulations requiring swift field dispatch.
+            {t('dashboard.prioritySub')}
           </p>
         </div>
 
@@ -37,7 +39,7 @@ export const PriorityHotspotsList: React.FC<PriorityHotspotsListProps> = ({
           to="/map"
           className="text-xs font-semibold text-[#1b4332] hover:text-[#2d6a4f] flex items-center gap-1"
         >
-          <span>Open Map</span>
+          <span>{t('dashboard.openMap')}</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>
@@ -45,7 +47,7 @@ export const PriorityHotspotsList: React.FC<PriorityHotspotsListProps> = ({
       <div className="divide-y divide-slate-100">
         {priorityIncidents.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-400">
-            No active critical hotspots requiring immediate triage.
+            {t('dashboard.noPriority')}
           </div>
         ) : (
           priorityIncidents.map((incident) => (

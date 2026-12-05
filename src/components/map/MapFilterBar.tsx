@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { Filter, RotateCcw } from 'lucide-react'
 import { WasteCategory, IncidentStatus, IncidentPriority } from '../../types/incident'
 
@@ -46,6 +47,7 @@ export const MapFilterBar: React.FC<MapFilterBarProps> = ({
   totalCount,
   filteredCount,
 }) => {
+  const { t } = useTranslation()
   const isFiltered = category !== 'All' || status !== 'All' || priority !== 'All'
 
   return (
@@ -55,12 +57,11 @@ export const MapFilterBar: React.FC<MapFilterBarProps> = ({
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <div className="flex items-center gap-1.5 text-slate-500 font-semibold uppercase tracking-wider text-[11px] mr-1">
             <Filter className="w-3.5 h-3.5 text-emerald-800" />
-            <span>Filters:</span>
+            <span>{t('map.filters')}</span>
           </div>
 
-          {/* Category Filter */}
           <div className="flex items-center gap-1.5">
-            <label className="text-slate-600 font-medium">Category:</label>
+            <label className="text-slate-600 font-medium">{t('report.categoryLabel')}:</label>
             <select
               value={category}
               onChange={(e) => onCategoryChange(e.target.value as WasteCategory | 'All')}
@@ -68,15 +69,14 @@ export const MapFilterBar: React.FC<MapFilterBarProps> = ({
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat === 'All' ? 'All Categories' : cat}
+                  {cat === 'All' ? t('map.allCategories') : t(`enums.categories.${cat}`, { defaultValue: cat })}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Status Filter */}
           <div className="flex items-center gap-1.5">
-            <label className="text-slate-600 font-medium">Status:</label>
+            <label className="text-slate-600 font-medium">{t('admin.colStatus')}:</label>
             <select
               value={status}
               onChange={(e) => onStatusChange(e.target.value as IncidentStatus | 'All')}
@@ -84,15 +84,14 @@ export const MapFilterBar: React.FC<MapFilterBarProps> = ({
             >
               {STATUSES.map((st) => (
                 <option key={st} value={st}>
-                  {st === 'All' ? 'All Statuses' : st}
+                  {st === 'All' ? t('map.allStatuses') : t(`enums.statuses.${st}`, { defaultValue: st })}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Priority Filter */}
           <div className="flex items-center gap-1.5">
-            <label className="text-slate-600 font-medium">Priority:</label>
+            <label className="text-slate-600 font-medium">{t('report.priorityLabel')}:</label>
             <select
               value={priority}
               onChange={(e) => onPriorityChange(e.target.value as IncidentPriority | 'All')}
@@ -100,7 +99,7 @@ export const MapFilterBar: React.FC<MapFilterBarProps> = ({
             >
               {PRIORITIES.map((pr) => (
                 <option key={pr} value={pr}>
-                  {pr === 'All' ? 'All Priorities' : pr}
+                  {pr === 'All' ? t('map.allPriorities') : t(`enums.priorities.${pr}`, { defaultValue: pr })}
                 </option>
               ))}
             </select>
@@ -112,15 +111,14 @@ export const MapFilterBar: React.FC<MapFilterBarProps> = ({
               className="text-slate-500 hover:text-slate-800 flex items-center gap-1 text-xs px-2 py-1 hover:bg-slate-100 rounded-md transition cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>Reset</span>
+              <span>{t('common.reset')}</span>
             </button>
           )}
         </div>
 
-        {/* Counter and Legend Summary */}
         <div className="flex items-center gap-3 text-xs text-slate-600 border-t md:border-t-0 pt-2 md:pt-0">
           <span className="font-mono bg-slate-100 px-2 py-1 rounded text-slate-700">
-            Showing <strong>{filteredCount}</strong> of <strong>{totalCount}</strong> hotspots
+            {t('map.showing', { filtered: filteredCount, total: totalCount })}
           </span>
 
           {/* Quick Marker Legend */}
